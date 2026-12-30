@@ -7,6 +7,7 @@ create table rooms (
   roster jsonb not null default '{}',    -- {"1":["VN","TH"],...} thí sinh đã thêm theo vòng
   revealed text[] not null default '{}', -- "round:country" đã mở điểm ("4:*" cho Vòng 4)
   actual jsonb not null default '{}',    -- kết quả thực tế Host tích chọn theo vòng
+  format jsonb,                          -- cấu hình format cuộc thi tùy chỉnh (null = format mặc định)
   created_at timestamptz default now()
 );
 create table players (

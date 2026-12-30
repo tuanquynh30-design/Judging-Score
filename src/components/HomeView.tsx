@@ -42,15 +42,22 @@ function toDraftRounds(rounds: readonly RoundConfig[]): DraftRound[] {
   }));
 }
 
-function formatsEqual(a: RoundConfig[], b: readonly RoundConfig[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every(
-    (r, i) =>
-      r.name.trim() === b[i].name.trim() &&
-      r.top === b[i].top &&
-      r.advance === b[i].advance &&
-      r.mode === b[i].mode,
-  );
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  if (error && typeof error === 'object') {
+    const err = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+    const message = typeof err.message === 'string' ? err.message.trim() : '';
+    const code = typeof err.code === 'string' ? err.code.trim() : '';
+    const hint = typeof err.hint === 'string' ? err.hint.trim() : '';
+    if (message) {
+      const prefix = code ? `[${code}] ` : '';
+      const suffix = hint ? ` (${hint})` : '';
+      return `${prefix}${message}${suffix}`;
+    }
+  }
+  return 'Không thể kết nối phòng chấm điểm. Vui lòng thử lại.';
 }
 
 function formatFlowLabel(rounds: readonly Pick<DraftRound, 'top'>[]): string {
@@ -89,6 +96,7 @@ export function HomeView({ initialCode = '', onEnter }: HomeViewProps) {
         target.advance = '1';
         if (next[index + 1]?.topLinked) {
           next[index + 1].top = '1';
+          next[index + 1].advance = '1';
         }
       }
 
@@ -142,7 +150,8 @@ export function HomeView({ initialCode = '', onEnter }: HomeViewProps) {
     setCustomRounds((prev) => {
       const last = prev[prev.length - 1];
       const lastAdv = last ? Number.parseInt(last.advance, 10) : 10;
-      const nextTop = Number.isFinite(lastAdv) && lastAdv >= 1 ? lastAdv : 10;
+      const nextTop =
+        Number.isFinite(lastAdv) && lastAdv >= 1 ? Math.min(150, lastAdv) : 10;
       const nextAdvance = Math.max(1, Math.min(nextTop, Math.floor(nextTop / 2) || 1));
       return [
         ...prev,
@@ -251,19 +260,7 @@ export function HomeView({ initialCode = '', onEnter }: HomeViewProps) {
           .insert({ code: c, host_id: id, format: normalizedFormat });
 
         if (error) {
-          const msg = (error.message || '').toLowerCase();
-          const missingFormatCol =
-            error.code === '42703' || error.code === 'PGRST204' || msg.includes('format');
-          if (missingFormatCol && formatsEqual(normalizedFormat, DEFAULT_FORMAT)) {
-            const retry = await sb.from('rooms').insert({ code: c, host_id: id });
-            if (retry.error) throw retry.error;
-          } else if (missingFormatCol) {
-            throw new Error(
-              'Bảng rooms trên Supabase chưa có cột format. Hãy chạy lệnh: alter table rooms add column if not exists format jsonb;',
-            );
-          } else {
-            throw error;
-          }
+          throw new Error(`Không thể tạo phòng chấm điểm: ${getErrorMessage(error)}`);
         }
       } else {
         if (c.length < 6) throw new Error('Mã phòng phải gồm 6 ký tự.');
@@ -272,17 +269,21 @@ export function HomeView({ initialCode = '', onEnter }: HomeViewProps) {
           .select('code')
           .eq('code', c)
           .maybeSingle();
-        if (roomErr) throw roomErr;
+        if (roomErr) {
+          throw new Error(`Không thể kiểm tra phòng chấm điểm: ${getErrorMessage(roomErr)}`);
+        }
         if (!data) {
           throw new Error(`Không tìm thấy phòng chấm điểm ${c}. Vui lòng kiểm tra lại mã 6 ký tự.`);
         }
       }
 
       const { error } = await sb.from('players').insert({ id, room_code: c, name: n });
-      if (error) throw error;
+      if (error) {
+        throw new Error(`Không thể tham gia phòng chấm điểm: ${getErrorMessage(error)}`);
+      }
       onEnter({ code: c, id, name: n });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Không thể kết nối phòng chấm điểm. Vui lòng thử lại.');
+      setErr(getErrorMessage(e));
     } finally {
       setBusy(false);
     }

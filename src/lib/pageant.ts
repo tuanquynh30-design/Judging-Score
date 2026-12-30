@@ -64,16 +64,22 @@ export function normalizeFormat(raw: unknown): RoundConfig[] {
     return cloneFormat(DEFAULT_FORMAT);
   }
   const normalized: RoundConfig[] = [];
-  raw.forEach((item, idx) => {
+  raw.forEach((item) => {
     if (!item || typeof item !== 'object') return;
     const obj = item as Partial<RoundConfig>;
-    const top = Math.max(1, Math.min(150, Math.round(Number(obj.top) || 1)));
+    const rawTop = Number(obj.top);
+    const top = Number.isFinite(rawTop) ? Math.max(1, Math.min(150, Math.round(rawTop))) : 1;
     const mode: ScoringMode = obj.mode === 'vote' ? 'vote' : 'score';
-    const rawAdvance = Math.max(1, Math.round(Number(obj.advance) || 1));
-    const advance = mode === 'vote' ? 1 : Math.min(top, rawAdvance);
-    const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : `Vòng ${idx + 1}`;
+    const rawAdv = Number(obj.advance);
+    const parsedAdvance = Number.isFinite(rawAdv) ? Math.max(1, Math.round(rawAdv)) : 1;
+    const advance = mode === 'vote' ? 1 : Math.min(top, parsedAdvance);
+    const roundNumber = normalized.length + 1;
+    const name =
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim()
+        : `Vòng ${roundNumber}`;
     normalized.push({
-      n: normalized.length + 1,
+      n: roundNumber,
       name,
       top,
       advance,
