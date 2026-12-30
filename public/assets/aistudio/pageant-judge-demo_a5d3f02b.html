@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pageant Judge Live: bản chạy thử</title>
+<meta name="claude:search" content="Bản chạy thử ứng dụng chấm điểm hoa hậu theo 4 vòng (Swimsuit, Evening Gown, Ứng xử, Debate) cùng 2 giám khảo ảo. Chọn thí sinh, chấm điểm 1.0 đến 10.0, mở điểm, xem bảng xếp hạng và phần trăm trùng khớp với kết quả thật. Nền tối, chữ vàng gold, giống các app bình chọn Miss Universe.">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Cormorant+Garamond:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:'#150e13',plum:'#22171f',line:'#3a2a35',gold:'#d9b45b','gold-soft':'#f0d99a',ivory:'#f8f2e4'},fontFamily:{display:['"Cormorant Garamond"','Georgia','serif']}}}}</script>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:#150e13;color:#f8f2e4;font-family:"Be Vietnam Pro",system-ui,sans-serif;background-image:radial-gradient(900px 500px at 50% -10%,#3a2430,#150e13 70%);background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#150e13;z-index:40}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const { useState, useEffect } = React
+const html = htm.bind(React.createElement)
+const ROUNDS = [{ n: 1, top: 20, name: 'Swimsuit' }, { n: 2, top: 10, name: 'Evening Gown' }, { n: 3, top: 5, name: 'Ứng xử' }, { n: 4, top: 2, name: 'Debate' }]
+const CODES = 'AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI CV KH CM CA CF TD CL CN CO KM CG CD CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HU IS IN ID IR IQ IE IL IT JM JP JO KZ KE KI KP KR XK KW KG LA LV LB LS LR LY LI LT LU MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG MK NO OM PK PW PA PG PY PE PH PL PT QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA SS ES LK SD SR SE CH SY TW TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VA VE VN YE ZM ZW PR CW AW KY GP MQ PF HK MO RE BM GI GU VI SX TC BQ'.split(' ')
+const rn = (l, c) => { try { return new Intl.DisplayNames([l], { type: 'region' }).of(c) } catch (e) { return c } }
+const COUNTRIES = CODES.map(c => ({ c, vi: rn('vi', c), en: rn('en', c) }))
+const nameOf = c => (COUNTRIES.find(x => x.c === c) || {}).vi || c
+const flag = c => [...c].map(x => String.fromCodePoint(127397 + x.charCodeAt(0))).join('')
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase()
+const hs = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
+const botScore = (b, c, r) => Math.min(10, Math.max(1, Math.round((5.5 + (hs(c) % 36) / 10 + ((hs(b + c + r) % 17) - 8) / 10 + (r - 1) * 0.2) * 10) / 10))
+const ME = { id: 'me', name: 'Bạn' }
+const BOTS = [{ id: 'b1', name: 'Linh (ảo)' }, { id: 'b2', name: 'Minh (ảo)' }]
+const PLAYERS = [ME, ...BOTS]
+
+const card = 'rounded-xl border border-line bg-plum/80 p-4'
+const btn = 'rounded-lg bg-gold px-4 py-3 font-medium text-ink active:scale-95 disabled:opacity-40'
+const ghost = 'rounded-lg border border-gold/50 px-4 py-3 text-gold-soft active:scale-95 disabled:opacity-30'
+const inp = 'w-full rounded-lg border border-line bg-ink px-3 py-3 outline-none focus:border-gold'
+
+function Search({ onPick, skip }) {
+  const [q, setQ] = useState('')
+  const n = norm(q)
+  const hits = n ? COUNTRIES.filter(x => !skip.includes(x.c) && norm(`${x.vi} ${x.en} ${x.c}`).includes(n)).slice(0, 6) : []
+  const pick = c => { onPick(c); setQ('') }
+  return html`<div class="relative">
+    <input class=${inp} placeholder="Tìm quốc gia: Việt Nam, Thailand, VN…" value=${q} onChange=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && hits[0] && pick(hits[0].c)} />
+    ${hits.length > 0 && html`<ul class="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-gold/40 bg-plum shadow-xl">
+      ${hits.map(x => html`<li key=${x.c}><button class="w-full px-3 py-3 text-left hover:bg-gold/10" onClick=${() => pick(x.c)}>${flag(x.c)} ${x.vi} ${x.en !== x.vi && html`<span class="text-ivory/50">${x.en}</span>`}</button></li>`)}
+    </ul>`}
+  </div>`
+}
+
+function Judge({ row, revealed, onSave }) {
+  const [v, setV] = useState(row ? +row.value : 7)
+  useEffect(() => { if (row) setV(+row.value) }, [row && row.value])
+  const set = x => setV(Math.min(10, Math.max(1, Math.round(x * 10) / 10)))
+  const locked = row && row.locked
+  const off = locked || revealed
+  return html`<div class="mt-4 space-y-4">
+    <p class="text-center font-display text-8xl font-bold text-gold">${v.toFixed(1)}</p>
+    <input type="range" min="1" max="10" step="0.1" value=${v} disabled=${off} onChange=${e => set(+e.target.value)} class="h-10 w-full accent-gold" />
+    <div class="grid grid-cols-5 gap-2">${[6, 7, 8, 9, 10].map(x => html`<button key=${x} disabled=${off} onClick=${() => set(x)} class=${ghost + ' !px-0'}>${x}</button>`)}</div>
+    <div class="flex gap-2">
+      <button disabled=${off} onClick=${() => set(v - 0.1)} class=${ghost}>−0.1</button>
+      <button disabled=${off} onClick=${() => set(v + 0.1)} class=${ghost}>+0.1</button>
+      ${locked
+        ? html`<button class=${ghost + ' flex-1'} disabled=${revealed} onClick=${() => onSave(v, false)}>Sửa điểm</button>`
+        : html`<button class=${btn + ' flex-1'} disabled=${revealed} onClick=${() => onSave(v, true)}>Chốt ${v.toFixed(1)}</button>`}
+    </div>
+    ${locked && !revealed && html`<p class="text-center text-sm text-gold-soft">Đã chốt. Điểm được ẩn cho đến khi mọi người xong.</p>`}
+  </div>`
+}
+
+function Demo({ reset }) {
+  const [room, setRoom] = useState({ round: 1, current: null, roster: {}, revealed: [], actual: {} })
+  const [scores, setScores] = useState([])
+  const [tab, setTab] = useState('live')
+  const [vr, setVr] = useState(null)
+
+  const R = room.round, V = vr == null ? R : vr, top = ROUNDS[R - 1].top
+  const roster = room.roster[R] || []
+  const cur = roster.includes(room.current) ? room.current : null
+  const patch = p => setRoom(r => ({ ...r, ...p }))
+  const rowOf = (p, r, c) => scores.find(s => s.player_id === p.id && s.round === r && (r === 4 || s.country === c))
+  const keyOf = (r, c) => (r === 4 ? '4:*' : `${r}:${c}`)
+  const isRev = (r, c) => room.revealed.includes(keyOf(r, c)) || PLAYERS.every(p => { const x = rowOf(p, r, c); return x && x.locked })
+  const avg = (r, c) => { const v = PLAYERS.map(p => rowOf(p, r, c)).filter(x => x && x.locked).map(x => +x.value); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
+  const votes = c => PLAYERS.filter(p => { const x = rowOf(p, 4); return x && x.country === c }).length
+  const reveal = (r, c) => patch({ revealed: [...new Set([...room.revealed, keyOf(r, c)])] })
+  const save = (c, value, locked) => setScores(s => [...s.filter(x => !(x.player_id === 'me' && x.round === R && (R === 4 || x.country === c))), { round: R, country: c, player_id: 'me', value, locked }])
+  const add = c => setRoom(r => ({ ...r, current: c, roster: { ...r.roster, [R]: [...new Set([...(r.roster[R] || []), c])] } }))
+
+  // Giám khảo ảo tự chấm sau vài giây khi có thí sinh đang trình diễn
+  useEffect(() => {
+    const targets = R < 4 ? (cur ? [cur] : []) : (roster.length === 2 ? ['*'] : [])
+    targets.forEach(c => BOTS.forEach((b, i) => {
+      if (rowOf(b, R, c)) return
+      setTimeout(() => setScores(s => s.some(x => x.player_id === b.id && x.round === R && (R === 4 || x.country === c)) ? s
+        : [...s, R === 4 ? { round: 4, country: roster[hs(b.id + roster[0]) % 2], player_id: b.id, value: 10, locked: true }
+          : { round: R, country: c, player_id: b.id, value: botScore(b.id, c, R), locked: true }]), 1200 + i * 1500 + Math.random() * 1500)
+    }))
+  }, [R, cur, roster.join()])
+
+  const fill = () => {
+    const prev = (room.actual[R - 1] && room.actual[R - 1].length) ? room.actual[R - 1] : (room.roster[R - 1] || []).slice().sort((a, b) => (avg(R - 1, b) || 0) - (avg(R - 1, a) || 0))
+    const pool = R > 1 && prev.length ? prev : COUNTRIES.map(x => x.c).sort(() => Math.random() - 0.5)
+    const list = [...new Set([...roster, ...pool])].slice(0, top)
+    setRoom(r => ({ ...r, current: list[0], roster: { ...r.roster, [R]: list } }))
+  }
+
+  const status = (p, c) => {
+    const r = rowOf(p, R, c)
+    if (!r || !r.locked) return ['Chưa chấm', false]
+    if (!isRev(R, c)) return [R === 4 ? 'Đã chọn' : 'Đã chấm', true]
+    return [R === 4 ? `${flag(r.country)} ${nameOf(r.country)}` : (+r.value).toFixed(1), true]
+  }
+  const statusList = c => html`<ul class="divide-y divide-line">${PLAYERS.map(p => { const [t, ok] = status(p, c); return html`<li key=${p.id} class="flex justify-between py-2.5"><span>${p.name}${p.id === 'me' ? ' ★ Host' : ''}</span><span class=${ok ? 'text-gold' : 'text-ivory/40'}>${t}</span></li>` })}</ul>`
+
+  const matchOf = (p, r) => {
+    const act = room.actual[r] || []
+    if (!act.length) return null
+    if (r === 4) { const row = rowOf(p, 4); return isRev(4, '*') && row ? (act.includes(row.country) ? 100 : 0) : null }
+    const mine = (room.roster[r] || []).filter(c => isRev(r, c)).map(c => { const x = rowOf(p, r, c); return [c, x ? x.value : null] }).filter(x => x[1] != null)
+      .sort((a, b) => b[1] - a[1]).slice(0, act.length).map(x => x[0])
+    return Math.round(mine.filter(c => act.includes(c)).length / act.length * 100)
+  }
+
+  const live = html`<div class="space-y-4 lg:grid lg:grid-cols-5 lg:gap-4 lg:space-y-0">
+    <div class="space-y-4 lg:col-span-3">
+      <section class=${card + ' space-y-3'}>
+        ${roster.length < top ? html`<${Search} onPick=${add} skip=${roster} />` : html`<p class="text-sm text-ivory/60">Đã đủ ${top} thí sinh cho vòng này.</p>`}
+        <button class=${ghost + ' w-full !py-2 text-sm'} onClick=${fill}>Điền nhanh thí sinh mẫu${R > 1 ? ' (lấy từ vòng trước)' : ''}</button>
+        ${R < 4 && roster.length > 0 && html`<div class="flex flex-wrap gap-2">${roster.map(c => html`<button key=${c} onClick=${() => patch({ current: c })} class=${`rounded-full border px-3 py-1 text-sm ${c === cur ? 'border-gold bg-gold/20 text-gold-soft' : 'border-line text-ivory/70'}`}>${flag(c)} ${c}</button>`)}</div>`}
+      </section>
+      ${R < 4 ? html`<section class=${card}>
+        ${cur ? html`
+          <p class="text-center font-display text-4xl font-bold text-gold-soft sm:text-5xl">${flag(cur)} ${nameOf(cur)}</p>
+          <${Judge} key=${R + cur} row=${rowOf(ME, R, cur)} revealed=${isRev(R, cur)} onSave=${(v, l) => save(cur, v, l)} />
+          ${isRev(R, cur) && html`<p class="mt-4 text-center text-gold-soft">Trung bình nhóm: <b class="font-display text-3xl text-gold">${avg(R, cur) != null ? avg(R, cur).toFixed(2) : '–'}</b></p>`}
+          ${!isRev(R, cur) && html`<button class=${btn + ' mt-4 w-full'} onClick=${() => reveal(R, cur)}>Mở điểm</button>`}
+        ` : html`<p class="py-10 text-center text-ivory/60">Tìm và chọn thí sinh đang trình diễn, hoặc bấm điền nhanh.</p>`}
+      </section>` : html`<section class=${card + ' space-y-3'}>
+        <p class="text-center font-display text-3xl text-gold-soft">Ai xứng đáng đội vương miện?</p>
+        ${roster.length === 0 && html`<p class="py-6 text-center text-ivory/60">Thêm 2 thí sinh vào chung kết.</p>`}
+        ${roster.map(c => { const mine = rowOf(ME, 4) && rowOf(ME, 4).country === c; const rev = isRev(4, '*')
+          return html`<button key=${c} disabled=${rev} onClick=${() => save(c, 10, true)} class=${`w-full rounded-xl border p-5 text-left ${mine ? 'border-gold bg-gold/15' : 'border-line'}`}>
+            <span class="font-display text-3xl font-bold">${flag(c)} ${nameOf(c)}</span>
+            <span class="ml-2 text-sm text-gold">${mine ? 'Bạn chọn' : ''}${rev ? ` · ${votes(c)} phiếu` : ''}</span></button>` })}
+        ${roster.length > 0 && !isRev(4, '*') && html`<button class=${btn + ' w-full'} onClick=${() => reveal(4, '*')}>Mở điểm</button>`}
+      </section>`}
+    </div>
+    <section class=${card + ' lg:col-span-2 lg:self-start'}>
+      <h3 class="mb-1 font-display text-2xl text-gold-soft">Giám khảo (${PLAYERS.length})</h3>
+      ${statusList(cur)}
+    </section>
+  </div>`
+
+  const ros = room.roster[V] || []
+  const act = room.actual[V] || []
+  const rows = ros.map(c => ({ c, rev: isRev(V, c), a: V === 4 ? votes(c) : avg(V, c) })).sort((x, y) => (y.rev - x.rev) || ((y.a || 0) - (x.a || 0)))
+  const toggleActual = c => patch({ actual: { ...room.actual, [V]: V === 4 ? [c] : act.includes(c) ? act.filter(x => x !== c) : [...act, c] } })
+  const matches = PLAYERS.map(p => { const m = ROUNDS.map(r => matchOf(p, r.n)); const ok = m.filter(x => x != null); return { p, m, t: ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : null } }).sort((a, b) => (b.t == null ? -1 : b.t) - (a.t == null ? -1 : a.t))
+
+  const rank = html`<div class="space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+    <section class=${card + ' lg:self-start'}>
+      <div class="mb-3 flex gap-2">${ROUNDS.map(r => html`<button key=${r.n} onClick=${() => setVr(r.n)} class=${`flex-1 rounded-lg border py-2 text-sm ${V === r.n ? 'border-gold bg-gold text-ink' : 'border-line text-ivory/70'}`}>Vòng ${r.n}</button>`)}</div>
+      <h3 class="font-display text-2xl text-gold-soft">${V === 4 ? 'Kết quả bình chọn' : 'Bảng xếp hạng điểm trung bình'}</h3>
+      ${rows.length === 0 && html`<p class="py-6 text-center text-ivory/50">Chưa có thí sinh nào.</p>`}
+      <ol class="divide-y divide-line">${rows.map((x, i) => html`<li key=${x.c} class="flex items-center gap-3 py-3">
+        <span class="w-6 text-center font-display text-2xl text-gold">${x.rev ? i + 1 : '–'}</span>
+        <span class="flex-1">${flag(x.c)} ${nameOf(x.c)} ${act.includes(x.c) && html`<span class="ml-1 rounded-full bg-gold/20 px-2 py-0.5 text-xs text-gold-soft">Thật: lọt Top</span>`}</span>
+        ${x.rev ? html`<b class="font-display text-2xl text-gold">${V === 4 ? `${x.a} phiếu` : (x.a != null ? x.a.toFixed(2) : '–')}</b>`
+          : V < 4 ? html`<button class="text-sm text-gold-soft underline" onClick=${() => reveal(V, x.c)}>Mở</button>` : html`<span class="text-sm text-ivory/40">Ẩn</span>`}
+        <input type=${V === 4 ? 'radio' : 'checkbox'} name="actual" class="size-5 accent-gold" checked=${act.includes(x.c)} onChange=${() => toggleActual(x.c)} aria-label="Lọt Top thực tế" />
+      </li>`)}</ol>
+      <p class="mt-3 text-sm text-ivory/50">Tích ô bên phải cho ${V === 4 ? 'Hoa hậu' : `${[10, 5, 2][V - 1]} thí sinh đi tiếp`} theo kết quả thật trên TV.</p>
+    </section>
+    <section class=${card + ' lg:self-start'}>
+      <h3 class="mb-2 font-display text-2xl text-gold-soft">Mức trùng khớp với kết quả thật</h3>
+      <div class="overflow-x-auto"><table class="w-full text-center text-sm">
+        <thead class="text-ivory/50"><tr><th class="py-2 text-left font-normal">Giám khảo</th>${ROUNDS.map(r => html`<th key=${r.n} class="font-normal">V${r.n}</th>`)}<th class="font-normal text-gold-soft">TB</th></tr></thead>
+        <tbody>${matches.map(({ p, m, t }) => html`<tr key=${p.id} class="border-t border-line"><td class="py-2.5 text-left">${p.name}</td>
+          ${m.map((x, i) => html`<td key=${i} class="text-ivory/80">${x == null ? '–' : x + '%'}</td>`)}
+          <td class="font-display text-xl text-gold">${t == null ? '–' : t + '%'}</td></tr>`)}</tbody>
+      </table></div>
+    </section>
+  </div>`
+
+  return html`<div class="min-h-screen pb-10">
+    <header class="sticky z-30 border-b border-line bg-ink/90 backdrop-blur" style=${{ top: 'env(safe-area-inset-top, 0px)' }}>
+      <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5">
+        <h1 class="hidden font-display text-2xl font-bold text-gold-soft sm:block">Pageant Judge Live</h1>
+        <span class="rounded-lg border border-gold/50 px-3 py-1 font-display text-2xl tracking-[0.25em] text-gold">DEMO42</span>
+        <span class="flex-1 truncate text-right text-sm text-ivory/70">Bạn (Host)</span>
+        <button onClick=${reset} class="text-sm text-ivory/50 underline">Làm lại</button>
+      </div>
+      <div class="mx-auto flex max-w-5xl px-4">${[['live', 'Trực tiếp'], ['rank', 'Xếp hạng']].map(([k, l]) => html`<button key=${k} onClick=${() => { setTab(k); setVr(null) }} class=${`flex-1 border-b-2 py-2.5 ${tab === k ? 'border-gold text-gold-soft' : 'border-transparent text-ivory/50'}`}>${l}</button>`)}</div>
+    </header>
+    <main class="mx-auto max-w-5xl space-y-4 px-4 pt-4">
+      <p class="rounded-lg border border-gold/30 bg-gold/10 px-3 py-2 text-sm text-gold-soft">Bản chạy thử: dữ liệu giả lập, không lưu. Linh và Minh là giám khảo ảo, tự chấm sau vài giây khi bạn chọn thí sinh.</p>
+      ${tab === 'live' && html`<div>
+        <div class="grid grid-cols-4 gap-2">${ROUNDS.map(r => html`<button key=${r.n} onClick=${() => patch({ round: r.n })} class=${`rounded-lg border py-2 text-sm ${R === r.n ? 'border-gold bg-gold font-medium text-ink' : 'border-line text-ivory/70'}`}>Vòng ${r.n}</button>`)}</div>
+        <p class="mt-3 text-center font-display text-2xl text-ivory">Top ${top}: ${ROUNDS[R - 1].name}</p>
+      </div>`}
+      ${tab === 'live' ? live : rank}
+    </main>
+  </div>`
+}
+
+function App() {
+  const [k, setK] = useState(0)
+  return html`<${Demo} key=${k} reset=${() => setK(x => x + 1)} />`
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`)
+</script>
+</body>
+</html>

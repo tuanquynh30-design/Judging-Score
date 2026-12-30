@@ -1,0 +1,6 @@
+{
+  "name": "Pageant Judge Live",
+  "description": "Hệ thống chấm điểm hoa hậu trực tuyến theo thời gian thực dành cho ban giám khảo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
