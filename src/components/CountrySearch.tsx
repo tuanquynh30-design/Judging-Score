@@ -1,17 +1,32 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { COUNTRIES, flag, inpClass, norm } from '../lib/pageant';
+
+const SEARCH_INDEX = COUNTRIES.map((x) => ({
+  item: x,
+  haystack: norm(`${x.vi} ${x.en} ${x.c}`),
+}));
 
 interface CountrySearchProps {
   onPick: (countryCode: string) => void;
   skip?: string[];
 }
 
-export function CountrySearch({ onPick, skip = [] }: CountrySearchProps) {
+export const CountrySearch = memo(function CountrySearch({ onPick, skip = [] }: CountrySearchProps) {
   const [q, setQ] = useState('');
-  const n = norm(q.trim());
-  const hits = n
-    ? COUNTRIES.filter((x) => !skip.includes(x.c) && norm(`${x.vi} ${x.en} ${x.c}`).includes(n)).slice(0, 6)
-    : [];
+
+  const hits = useMemo(() => {
+    const n = norm(q.trim());
+    if (!n) return [];
+    const skipSet = new Set(skip);
+    const out = [];
+    for (let i = 0; i < SEARCH_INDEX.length && out.length < 6; i++) {
+      const entry = SEARCH_INDEX[i];
+      if (!skipSet.has(entry.item.c) && entry.haystack.includes(n)) {
+        out.push(entry.item);
+      }
+    }
+    return out;
+  }, [q, skip]);
 
   const pick = (c: string) => {
     onPick(c);
@@ -38,7 +53,7 @@ export function CountrySearch({ onPick, skip = [] }: CountrySearchProps) {
             <li key={x.c}>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3.5 py-3 text-left text-sm transition hover:bg-gold/10 focus-visible:bg-gold/15 focus-visible:outline-none"
+                className="flex w-full items-center gap-2 px-3.5 py-3 text-left text-sm hover:bg-gold/10 focus-visible:bg-gold/15 focus-visible:outline-none"
                 onClick={() => pick(x.c)}
               >
                 <span className="text-base">{flag(x.c)}</span>
@@ -52,4 +67,4 @@ export function CountrySearch({ onPick, skip = [] }: CountrySearchProps) {
       )}
     </div>
   );
-}
+});

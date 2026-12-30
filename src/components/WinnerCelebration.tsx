@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Award, Crown } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { flag, nameOf } from '../lib/pageant';
@@ -87,7 +87,7 @@ const GLINTS = [
   { top: '18%', left: '64%', delay: '1.3s', duration: '4.2s' },
 ];
 
-export function WinnerCelebration({
+export const WinnerCelebration = memo(function WinnerCelebration({
   winners,
   roundNumber,
   roundName,
@@ -252,4 +252,4 @@ export function WinnerCelebration({
       </div>
     </motion.section>
   );
-}
+});

@@ -118,10 +118,21 @@ export const COUNTRIES: CountryItem[] = CODES.map((c) => ({
   en: regionName('en', c),
 }));
 
-export const nameOf = (c: string): string => COUNTRIES.find((x) => x.c === c)?.vi || c;
+const COUNTRY_MAP = new Map<string, CountryItem>(COUNTRIES.map((x) => [x.c, x]));
 
-export const flag = (c: string): string =>
-  [...c].map((x) => String.fromCodePoint(127397 + x.charCodeAt(0))).join('');
+export const nameOf = (c: string): string => COUNTRY_MAP.get(c)?.vi || c;
+
+export const englishNameOf = (c: string): string => COUNTRY_MAP.get(c)?.en || c;
+
+const FLAG_CACHE = new Map<string, string>();
+
+export const flag = (c: string): string => {
+  const cached = FLAG_CACHE.get(c);
+  if (cached) return cached;
+  const emoji = [...c].map((x) => String.fromCodePoint(127397 + x.charCodeAt(0))).join('');
+  FLAG_CACHE.set(c, emoji);
+  return emoji;
+};
 
 export const norm = (s: string): string =>
   s
